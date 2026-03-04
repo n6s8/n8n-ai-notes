@@ -1,0 +1,419 @@
+{
+  "name": "ai_note_structurer_v1",
+  "nodes": [
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:11434/api/generate",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  model: \"phi3:mini\",\n  stream: false,\n  options: {\n    temperature: 0,\n    num_predict: 1200\n  },\n  prompt: `You are a strict academic JSON generator.\n\nGOAL:\nTransform the lecture text into structured academic study notes.\n\nHARD OUTPUT RULES (MUST FOLLOW):\n1) Return ONLY valid JSON that matches the schema exactly.\n2) No markdown. No explanations. No additional keys. No trailing commas.\n3) Output MUST be wrapped EXACTLY like:\n<JSON>\n{ ... }\n</JSON>\n4) Strings must be plain text (no unescaped quotes, no control characters).\n5) review_questions MUST contain at least 3 items.\n\nCONTENT RULES:\n- Use ONLY the lecture text. Do not invent facts.\n- If a definition is not explicitly present, infer conservatively OR use \"Not specified in the lecture\" (but keep schema valid).\n- Examples:\n  - Prefer examples explicitly mentioned in the lecture.\n  - If none exist, put \"No explicit example in the lecture\" as the single example string.\n- Make concepts academically phrased, concise, and unambiguous.\n- key_points should be 5\u201312 bullet-like strings capturing the main takeaways.\n\nSCHEMA (strict):\n{\n  \"title\": \"string\",\n  \"concepts\": [\n    {\n      \"name\": \"string\",\n      \"definition\": \"string\",\n      \"examples\": [\"string\"]\n    }\n  ],\n  \"key_points\": [\"string\"],\n  \"review_questions\": [\n    {\n      \"question\": \"string\",\n      \"answer\": \"string\"\n    }\n  ]\n}\n\nLECTURE TEXT (verbatim; treat as the only source):\n<<<LECTURE_START\n${$json.raw_text}\nLECTURE_END>>>`\n}) }}\n",
+        "options": {
+          "response": {
+            "response": {}
+          },
+          "timeout": 900000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        -176,
+        32
+      ],
+      "id": "ef200ad0-7c48-441b-8ad5-9ee99b943c33",
+      "name": "llm_structuring_engine"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4334ccd4-c0a6-4f02-b5d4-462fff4b9dce",
+              "name": "notes",
+              "value": "={{$json}}",
+              "type": "object"
+            },
+            {
+              "id": "ce024b0a-c310-4862-9456-0c655e60d12c",
+              "name": "source_file",
+              "value": "={{$json.source_file}}",
+              "type": "string"
+            },
+            {
+              "id": "9968ce17-507f-45c1-813d-1f5aff22e462",
+              "name": "input_chars",
+              "value": "={{$json.input_chars}}",
+              "type": "number"
+            },
+            {
+              "id": "3dcf1b09-ab69-4641-9847-6af9891de3fa",
+              "name": "model",
+              "value": "={{$json.model}}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        432,
+        32
+      ],
+      "id": "b42ac062-f558-4d2b-865f-b5cce72cba51",
+      "name": "structured_notes_output"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "c93424d8-7595-4ecb-8992-36d6d52da23b",
+              "leftValue": "={{ $json.type === \"pdf\"}}",
+              "rightValue": "true",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -272,
+        -208
+      ],
+      "id": "a8f7ae53-ed84-407d-809b-98e4b4838ab5",
+      "name": "file_type_router"
+    },
+    {
+      "parameters": {
+        "fileSelector": "={{$json.file_path}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        16,
+        -192
+      ],
+      "id": "99258b49-76c5-4036-9ff1-e0650e4a42ab",
+      "name": "Read/Write Files from Disk"
+    },
+    {
+      "parameters": {
+        "jsCode": "const buffer = await this.helpers.getBinaryDataBuffer(0, 'data');\n\nconst text = buffer.toString('utf-8');\n\nconst normalizedText = text\n  .replace(/\\r\\n/g, '\\n')\n  .replace(/\\n{3,}/g, '\\n\\n')\n  .trim();\n\nreturn [\n  {\n    json: {\n      raw_text: normalizedText,\n      input_chars: normalizedText.length,\n      source_file: items[0].binary.data.fileName ?? 'unknown'\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        -192
+      ],
+      "id": "2f948edc-8746-4418-8337-b1847f532258",
+      "name": "txt_normalizer"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = items[0].json;\n\nfunction fail(msg) {\n  throw new Error(`Schema validation failed: ${msg}`);\n}\n\nif (typeof data !== 'object' || data === null) {\n  fail(\"root must be an object\");\n}\n\nif (typeof data.title !== 'string' || !data.title.trim()) {\n  fail(\"title must be a non-empty string\");\n}\n\nif (!Array.isArray(data.concepts)) {\n  fail(\"concepts must be an array\");\n}\n\ndata.concepts.forEach((c, i) => {\n  if (typeof c !== 'object' || c === null) {\n    fail(`concepts[${i}] must be an object`);\n  }\n  if (typeof c.name !== 'string' || !c.name.trim()) {\n    fail(`concepts[${i}].name must be a non-empty string`);\n  }\n  if (typeof c.definition !== 'string' || !c.definition.trim()) {\n    fail(`concepts[${i}].definition must be a non-empty string`);\n  }\n  if (!Array.isArray(c.examples)) {\n    fail(`concepts[${i}].examples must be an array`);\n  }\n});\n\nif (!Array.isArray(data.key_points)) {\n  fail(\"key_points must be an array\");\n}\n\ndata.key_points = data.key_points.map((k, i) => {\n  if (typeof k === 'string' && k.trim()) {\n    return k.trim();\n  }\n\n  if (\n    typeof k === 'object' &&\n    k !== null &&\n    typeof k.point === 'string' &&\n    k.point.trim()\n  ) {\n    return k.point.trim();\n  }\n\n  fail(`key_points[${i}] must be a string or { point: string }`);\n});\n\nif (!Array.isArray(data.review_questions)) {\n  fail(\"review_questions must be an array\");\n}\n\ndata.review_questions = data.review_questions.filter((q) => {\n  return (\n    typeof q === 'object' &&\n    q !== null &&\n    typeof q.question === 'string' &&\n    q.question.trim() &&\n    typeof q.answer === 'string' &&\n    q.answer.trim()\n  );\n});\n\nif (data.review_questions.length === 0) {\n  const kps = Array.isArray(data.key_points) ? data.key_points : [];\n  const base = kps.slice(0, 3);\n\n  data.review_questions = base.map((kp, idx) => ({\n    question: `Explain key point ${idx + 1}.`,\n    answer: kp\n  }));\n\n  if (data.review_questions.length === 0) {\n    data.review_questions = [{\n      question: \"What is the main topic of this lecture?\",\n      answer: data.title\n    }];\n  }\n}\n\n\nreturn items;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        32
+      ],
+      "id": "dbd0f1d3-a36f-4052-a9ac-5aaf8cd87e84",
+      "name": "schema_validation_layer"
+    },
+    {
+      "parameters": {
+        "fileSelector": "={{ $json.file_path }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        -80,
+        -400
+      ],
+      "id": "35221834-2034-43c0-bbb3-f30eeffd936b",
+      "name": "Read/Write Files from Disk1"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        512,
+        -240
+      ],
+      "id": "3615d2a1-1a14-4f9e-a70a-073d941f25f9",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -416,
+        -208
+      ],
+      "id": "885b6ced-9594-406e-896c-40193ebbd348",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        144,
+        -384
+      ],
+      "id": "85202b86-3e2c-4006-b590-0812a4cd4633",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "de427dba-379e-4380-a18b-60ece72cb4f5",
+              "name": "raw_text",
+              "value": "={{$json.text}}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        352,
+        -384
+      ],
+      "id": "56e1d387-5536-4f71-91ce-d2931926c6a5",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "jsCode": "const pickFirstString = (obj) => {\n  if (!obj || typeof obj !== 'object') return '';\n\n  if (typeof obj.response === 'string' && obj.response.trim()) return obj.response;\n\n  const candidates = [\n    obj.text,\n    obj.output,\n    obj.content,\n    obj.message,\n    obj.generated_text,\n    obj.completion,\n    obj.data\n  ];\n\n  for (const c of candidates) {\n    if (typeof c === 'string' && c.trim()) return c;\n  }\n\n  if (obj.message && typeof obj.message.content === 'string') return obj.message.content;\n\n  if (Array.isArray(obj.choices) && obj.choices[0]) {\n    const ch = obj.choices[0];\n    if (typeof ch.text === 'string') return ch.text;\n    if (ch.message && typeof ch.message.content === 'string') return ch.message.content;\n  }\n\n  return '';\n};\n\nconst extractJsonCandidate = (s) => {\n  const str = (s || '').trim();\n  if (!str) return '';\n\n  const a = str.indexOf('<JSON>');\n  const b = str.lastIndexOf('</JSON>');\n  if (a !== -1 && b !== -1 && b > a) return str.slice(a + 6, b).trim();\n\n  let m = str.match(/```json\\s*([\\s\\S]*?)\\s*```/i);\n  if (m && m[1]) return m[1].trim();\n\n  m = str.match(/```\\s*([\\s\\S]*?)\\s*```/);\n  if (m && m[1]) return m[1].trim();\n\n  const i = str.indexOf('{');\n  const j = str.lastIndexOf('}');\n  if (i !== -1 && j !== -1 && j > i) return str.slice(i, j + 1).trim();\n\n  return str;\n};\n\nconst tryFixCommonJsonTypos = (jsonText) => {\n  let t = (jsonText || '').trim();\n  if (!t) return t;\n\n  // 1) \u043c\u043e\u0434\u0435\u043b\u044c \u0438\u043d\u043e\u0433\u0434\u0430 \u0434\u0435\u043b\u0430\u0435\u0442: \"nameSomething\":  (\u0442\u0443\u0442 \u043e\u043a, \u043f\u0440\u043e\u0441\u0442\u043e \u043f\u0440\u0438\u0432\u043e\u0434\u0438\u043c \u043a name:\"Something\")\n  t = t.replace(/\"name([^\"]+)\"\\s*:/g, (full, rest) => `\"name\":\"${rest.trim()}\" :`).replace(/\"\\s*:\\s*:/g, '\":'); // \u0441\u0442\u0440\u0430\u0445\u043e\u0432\u043a\u0430\n\n  // 2) \u0412\u0410\u0428 \u043a\u0435\u0439\u0441: \u043c\u043e\u0434\u0435\u043b\u044c \u0434\u0435\u043b\u0430\u0435\u0442: \"nameharmonic_Kakeya Conjecture\",\n  // \u043f\u0440\u0435\u0432\u0440\u0430\u0449\u0430\u0435\u043c \u0432: \"name\":\"harmonic_Kakeya Conjecture\",\n  t = t.replace(/\"name([^\"]+)\"\\s*,/g, (full, rest) => `\"name\":\"${rest.trim()}\",`);\n\n  // 3) smart quotes\n  t = t.replace(/[\u201c\u201d]/g, '\"').replace(/[\u2018\u2019]/g, \"'\");\n\n  // 4) trailing commas\n  t = t.replace(/,\\s*([}\\]])/g, '$1');\n\n  return t;\n};\n\nconst ensureArray = (v) => Array.isArray(v) ? v : [];\nconst ensureString = (v) => (typeof v === 'string' ? v : (v == null ? '' : String(v)));\n\nconst normalize = (obj) => {\n  const out = {\n    title: ensureString(obj?.title).trim() || 'Untitled Lecture Notes',\n    concepts: [],\n    key_points: [],\n    review_questions: []\n  };\n\n  out.concepts = ensureArray(obj?.concepts).map((c) => {\n    const name = ensureString(c?.name).trim() || 'Unnamed Concept';\n    const definition = ensureString(c?.definition).trim() || 'Not specified in the lecture';\n\n    const ex = ensureArray(c?.examples).map(ensureString).map(x => x.trim()).filter(Boolean);\n    const examples = ex.length ? ex : ['No explicit example in the lecture'];\n\n    return { name, definition, examples };\n  });\n\n  out.key_points = ensureArray(obj?.key_points).map(ensureString).map(x => x.trim()).filter(Boolean);\n\n  let rq = ensureArray(obj?.review_questions).map((q) => ({\n    question: ensureString(q?.question).trim() || 'Question',\n    answer: ensureString(q?.answer).trim() || 'Not specified in the lecture'\n  }));\n\n  while (rq.length < 3) {\n    rq.push({\n      question: 'Add a review question based on the lecture',\n      answer: 'Not specified in the lecture'\n    });\n  }\n\n  out.review_questions = rq;\n  return out;\n};\n\nconst raw = pickFirstString(items[0]?.json) || '';\nlet jsonText = extractJsonCandidate(raw);\njsonText = tryFixCommonJsonTypos(jsonText);\n\nlet parsed;\ntry {\n  parsed = JSON.parse(jsonText);\n} catch (e) {\n  const fallback = {\n    title: 'Untitled Lecture Notes',\n    concepts: [],\n    key_points: [],\n    review_questions: [\n      { question: 'What is the main topic of the lecture?', answer: 'Not specified in the lecture' },\n      { question: 'List three key concepts from the lecture.', answer: 'Not specified in the lecture' },\n      { question: 'Summarize the lecture in 2\u20133 sentences.', answer: 'Not specified in the lecture' }\n    ],\n    _error: 'JSON_PARSE_FAILED',\n    _raw: raw,\n    _extracted: jsonText\n  };\n  return [{ json: fallback }];\n}\n\nreturn [{ json: normalize(parsed) }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        16,
+        32
+      ],
+      "id": "8be0e2a8-7bb2-4463-982c-ec8336f280b6",
+      "name": "parse_ollama_json"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "de427dba-379e-4380-a18b-60ece72cb4f5",
+              "name": "raw_text",
+              "value": "={{$json.raw_text}}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        384,
+        -192
+      ],
+      "id": "ec7f607f-2a24-4562-9597-39c73b064ca8",
+      "name": "Edit Fields1"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "llm_structuring_engine": {
+      "main": [
+        [
+          {
+            "node": "parse_ollama_json",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "file_type_router": {
+      "main": [
+        [
+          {
+            "node": "Read/Write Files from Disk1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read/Write Files from Disk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read/Write Files from Disk": {
+      "main": [
+        [
+          {
+            "node": "txt_normalizer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "txt_normalizer": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "structured_notes_output": {
+      "main": [
+        []
+      ]
+    },
+    "schema_validation_layer": {
+      "main": [
+        [
+          {
+            "node": "structured_notes_output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read/Write Files from Disk1": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "llm_structuring_engine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "file_type_router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "parse_ollama_json": {
+      "main": [
+        [
+          {
+            "node": "schema_validation_layer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields1": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}

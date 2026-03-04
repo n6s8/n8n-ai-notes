@@ -1,0 +1,16 @@
+.env
+
+.n8n/
+
+
+credentials/*.json
+
+files/ingest/pdf/*.pdf
+files/ingest/txt/*.txt
+
+node_modules/
+
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

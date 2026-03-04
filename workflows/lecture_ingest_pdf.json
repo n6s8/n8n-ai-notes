@@ -1,0 +1,154 @@
+{
+  "name": "lecture_ingest_pdf",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "b33dc261-7161-4bad-b41e-87b629118d86",
+      "name": "start"
+    },
+    {
+      "parameters": {
+        "fileSelector": "/home/node/.n8n-files/pdf/lecture_sample.pdf",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        128,
+        0
+      ],
+      "id": "92c44635-9fe1-4473-bc7d-9ed6f0532f29",
+      "name": "read_pdf"
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        256,
+        0
+      ],
+      "id": "17347470-6775-4b45-96fc-524f64d9c2b9",
+      "name": "extract_text"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "40bc01a3-9c55-40c1-9430-fbfd431640c8",
+              "name": "text",
+              "value": "={{$json.text}}",
+              "type": "string"
+            },
+            {
+              "id": "946ff9dc-db11-48a9-8e64-44d7a5abf1f4",
+              "name": "char_count",
+              "value": "={{$json.char_count}}",
+              "type": "string"
+            },
+            {
+              "id": "e526ff22-1a67-4d2e-a80b-19d594ae2214",
+              "name": "source",
+              "value": "pdf",
+              "type": "string"
+            },
+            {
+              "id": "1c259843-d5a2-41b3-83eb-6c13d18aa14b",
+              "name": "filename",
+              "value": "lecture_sample.pdf",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        400,
+        192
+      ],
+      "id": "0bce7a2b-64de-42b5-87a1-0bbafe184aa4",
+      "name": "final_output"
+    },
+    {
+      "parameters": {
+        "jsCode": "const pages = items[0].json.text || \"\";\n\nconst normalized = pages\n  .replace(/\\r\\n/g, \"\\n\")\n  .replace(/\\n{3,}/g, \"\\n\\n\")\n  .replace(/[ \\t]+/g, \" \")\n  .trim();\n\nreturn [\n  {\n    json: {\n      text: normalized,\n      char_count: normalized.length,\n      source: \"pdf\",\n    },\n  },\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        384,
+        0
+      ],
+      "id": "83dec76b-f71a-44cf-a0d7-2a2decd88826",
+      "name": "normalize_pdf_text"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "start": {
+      "main": [
+        [
+          {
+            "node": "read_pdf",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "read_pdf": {
+      "main": [
+        [
+          {
+            "node": "extract_text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "extract_text": {
+      "main": [
+        [
+          {
+            "node": "normalize_pdf_text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "normalize_pdf_text": {
+      "main": [
+        [
+          {
+            "node": "final_output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}

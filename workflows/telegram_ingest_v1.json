@@ -1,0 +1,513 @@
+{
+  "name": "telegram_ingest_v1",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -64,
+        16
+      ],
+      "id": "955f9da6-5d83-4cbb-8196-453b326ee079",
+      "name": "Telegram Trigger",
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "a068760f-5a34-438b-a2c9-2305c564ef7f",
+              "leftValue": "={{$json.message.document.mime_type.startsWith('application/pdf')}}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        208,
+        0
+      ],
+      "id": "3c21772e-f150-48e1-b0ab-54754bb7c139",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "resource": "file",
+        "fileId": "={{$json.message.document.file_id}}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        416,
+        -96
+      ],
+      "id": "2416782e-2374-4c43-aaad-56d3166a60eb",
+      "name": "Get a file",
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "=/home/node/.n8n-files/ingest/pdf/{{ $json.result.file_id }}.pdf",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        624,
+        -96
+      ],
+      "id": "1d0f4a07-cb53-4f62-8c43-493070e771fc",
+      "name": "Read/Write Files from Disk"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "77357a52-5ac9-4617-8261-f09c1d886a4f",
+              "name": "type",
+              "value": "pdf",
+              "type": "string"
+            },
+            {
+              "id": "73ceb318-9e48-46a0-806b-b99ccf8b8349",
+              "name": "filename",
+              "value": "={{ $json.result.file_id }}.pdf",
+              "type": "string"
+            },
+            {
+              "id": "08ef6260-cca7-402f-8191-27b4bf0de179",
+              "name": "file_path",
+              "value": "=/home/node/.n8n-files/ingest/pdf/{{ $json.result.file_id }}.pdf",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        608,
+        224
+      ],
+      "id": "60d410bb-a610-4292-9a28-ca719fb72653",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "s80IscSGFV7dxtiV",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/s80IscSGFV7dxtiV",
+          "cachedResultName": "ai_note_structurer_v1"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        816,
+        224
+      ],
+      "id": "7ee45dfe-dc7e-4542-b9eb-4e429c169915",
+      "name": "Call 'ai_note_structurer_v1'"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat }}\n",
+        "text": "={{\n(() => {\n  const n = $json.notes || {};\n\n  const buildPlain = () => {\n    const concepts = (n.concepts || [])\n      .map((c, i) => {\n        const ex = (c.examples && c.examples.length)\n          ? `\\n   Examples: ${c.examples.join(', ')}`\n          : '';\n        return `${i + 1}) ${c.name}\\n   Definition: ${c.definition}${ex}`;\n      })\n      .join('\\n\\n');\n\n    const keyPoints = (n.key_points || []).map(p => `\u2022 ${p}`).join('\\n');\n\n    const review = (n.review_questions || [])\n      .map((qa, i) => `${i + 1}) Question: ${qa.question}\\n   Answer: ${qa.answer}`)\n      .join('\\n\\n');\n\n    return `\ud83e\uddea Notes: ${n.title || 'Untitled Lecture Notes'}\n\n\u2705 Key Points:\n${keyPoints || '\u2014'}\n\n\ud83d\udcda Concepts & Definitions:\n${concepts || '\u2014'}\n\n\ud83d\udcdd Review Questions:\n${review || '\u2014'}`;\n  };\n\n  const escapeMarkdownV2 = (text) => {\n    let s = String(text ?? '');\n    // 1) escape backslash first\n    s = s.replace(/\\\\/g, '\\\\\\\\');\n    // 2) escape ALL MarkdownV2 reserved chars\n    // _ * [ ] ( ) ~ ` > # + - = | { } . !\n    s = s.replace(/([_*[\\]()~`>#+\\-=|{}.!])/g, '\\\\$1');\n    return s;\n  };\n\n  const plain = buildPlain();\n  return escapeMarkdownV2(plain);\n})()\n}}\n",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "MarkdownV2"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1136,
+        224
+      ],
+      "id": "f93a937e-74fa-4c51-89f1-393c31a1ba13",
+      "name": "Send a text message",
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1f7647f3-a1d8-4d33-bd92-3fe4b667d429",
+              "name": "chat",
+              "value": "={{ $json.message.chat.id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        336,
+        544
+      ],
+      "id": "eb4fbab2-c0d8-4232-b1c7-6a4a43ab200f",
+      "name": "Edit Fields1"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        992,
+        352
+      ],
+      "id": "4de6d86b-12ba-4327-aa7e-5b8a7f317e89",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "resource": "file",
+        "fileId": "={{$json.message.document.file_id}}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        368,
+        80
+      ],
+      "id": "c136f451-2e1d-4cf6-bf6f-5baa31c32cf7",
+      "name": "Get a file1",
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "=/home/node/.n8n-files/ingest/txt/{{ $json.result.file_id }}.txt",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        336,
+        320
+      ],
+      "id": "ceea1883-4150-4483-b422-40a249ad91f6",
+      "name": "Read/Write Files from Disk1"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "aca1d405-0cb5-4810-b047-155503ebc4f7",
+              "name": "type",
+              "value": "txt",
+              "type": "string"
+            },
+            {
+              "id": "4aea3ba6-1316-4496-b8e5-c5899824468f",
+              "name": "filename",
+              "value": "={{ $json.result.file_id }}.txt",
+              "type": "string"
+            },
+            {
+              "id": "9c5194ef-e264-42f2-a144-771a0d812609",
+              "name": "file_path",
+              "value": "=/home/node/.n8n-files/ingest/txt/{{ $json.result.file_id }}.txt",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        512,
+        368
+      ],
+      "id": "b81069bc-067a-4da2-9fe1-9fcc442842cc",
+      "name": "Edit Fields2"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "475c26c8-3a89-47e3-90da-1d966bf778bc",
+              "leftValue": "={{$json.message.document.mime_type.startsWith('text/plain')}}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -32,
+        352
+      ],
+      "id": "29e81eda-d64b-460d-b218-e3f9c9ac24b0",
+      "name": "If1"
+    },
+    {
+      "parameters": {
+        "chatId": "={{$json.message.chat.id}}",
+        "text": "Please send file in format: PDF or TXT",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        80,
+        720
+      ],
+      "id": "c8f57133-16d2-44f2-b169-896895a6765a",
+      "name": "Send a text message1",
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Edit Fields1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Get a file",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get a file": {
+      "main": [
+        [
+          {
+            "node": "Read/Write Files from Disk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read/Write Files from Disk": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Call 'ai_note_structurer_v1'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call 'ai_note_structurer_v1'": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a text message": {
+      "main": [
+        []
+      ]
+    },
+    "Edit Fields1": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get a file1": {
+      "main": [
+        [
+          {
+            "node": "Read/Write Files from Disk1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read/Write Files from Disk1": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields2": {
+      "main": [
+        [
+          {
+            "node": "Call 'ai_note_structurer_v1'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If1": {
+      "main": [
+        [
+          {
+            "node": "Get a file1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a text message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}

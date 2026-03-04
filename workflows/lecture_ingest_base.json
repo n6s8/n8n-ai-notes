@@ -1,0 +1,154 @@
+{
+  "name": "lecture_ingest_base",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "b644c505-e7de-410f-a646-dcf557e48b7c",
+      "name": "start"
+    },
+    {
+      "parameters": {
+        "fileSelector": "/home/node/.n8n-files/sample_input.txt",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        128,
+        0
+      ],
+      "id": "8bd71e81-1890-4f72-beb7-60423ed1f48b",
+      "name": "read_file"
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        256,
+        0
+      ],
+      "id": "a29ae3ed-cef9-42ad-b3b3-fe6eeeefe44c",
+      "name": "binary_to_text"
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = items[0].json.data || \"\";\n\nconst normalized = raw\n  .replace(/\\r\\n/g, \"\\n\")\n  .replace(/\\n{3,}/g, \"\\n\\n\")\n  .trim();\n\nreturn [\n  {\n    json: {\n      text: normalized,\n      length: normalized.length,\n    },\n  },\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        384,
+        0
+      ],
+      "id": "e0a36cc6-e844-458f-89bf-f01e06022e3d",
+      "name": "normalize_text"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "bf6e02d4-19a3-4b4d-8cdc-5f07f3bb058f",
+              "name": "text",
+              "value": "={{$json.text}}",
+              "type": "string"
+            },
+            {
+              "id": "dfc06986-506c-4da1-a885-6e1710088fba",
+              "name": "char_count",
+              "value": "={{$json.length}}",
+              "type": "string"
+            },
+            {
+              "id": "d1ae0dd4-9592-464f-a9d7-64cb073ed9e3",
+              "name": "source",
+              "value": "txt",
+              "type": "string"
+            },
+            {
+              "id": "3198dfa6-b890-4595-9637-9bad3c4593b6",
+              "name": "filename",
+              "value": "sample_input.txt",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        512,
+        0
+      ],
+      "id": "3cba701b-6e14-4cce-84ba-21559f4e638f",
+      "name": "final_output"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "start": {
+      "main": [
+        [
+          {
+            "node": "read_file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "read_file": {
+      "main": [
+        [
+          {
+            "node": "binary_to_text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "binary_to_text": {
+      "main": [
+        [
+          {
+            "node": "normalize_text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "normalize_text": {
+      "main": [
+        [
+          {
+            "node": "final_output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}
